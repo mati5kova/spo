@@ -28,7 +28,8 @@ private:
     ftxui::Element renderOutput_() const; // spodnja polovica: izhod naprave 1
     ftxui::Component createOutputComponent_();
     ftxui::Element renderStatusBar_() const; // frekvenca + toggle screen
-    ftxui::Element renderScreen_(); // okno 128x128 iz SCREEN_ADDR
+    ftxui::Element renderScreen_() const; // okno 128x128 iz SCREEN_ADDR
+    ftxui::Component createScreenWindow_(); // premicno okno z zaslonom
 
     Machine &machine_;
     std::istream &reader_;
@@ -38,6 +39,8 @@ private:
 
     int memPage_ = 0;
     bool GUIVisible_ = false;
+    int GUILeft_ = 4; // pozicija GUI okna (lahko vleces - ftxui::Window vzame reference)
+    int GUITop_ = 2;
     int registersWidth_ = 100; // sirina levega panela (registri)
     int topHeight_ = 18; // visina zgornjega dela (registri + memory)
 

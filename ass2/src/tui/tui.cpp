@@ -1,17 +1,21 @@
 #include "tui/tui.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <format>
 #include <mutex>
+#include <span>
 #include <sstream>
 #include <string>
 #include <thread>
 
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/event.hpp>
+#include <ftxui/dom/node.hpp>
+#include <ftxui/screen/screen.hpp>
 
 using namespace ftxui;
 
@@ -49,17 +53,19 @@ void Tui::run() {
     const auto top = ResizableSplitLeft(registers, memory, &registersWidth_);
     auto split = ResizableSplitTop(top, output, &topHeight_);
 
-    auto root = Renderer(split, [&, split] {
+    const auto main = Renderer(split, [&, split] {
         std::scoped_lock lock(machine_.stateMutex());
-        if (GUIVisible_) {
-            return renderScreen_();
-        }
-
         return vbox({
                    split->Render() | flex,
                    separator(),
                    renderStatusBar_(),
                }) | border;
+    });
+
+    // Stacked: prvi otrok je na vrhu -> okno z zaslonom lebdi nad main view
+    auto root = Container::Stacked({
+        createScreenWindow_() | Maybe(&GUIVisible_),
+        main,
     });
     root |= CatchEvent([&](const Event &e) {
         if (e == Event::Character('q')) {
@@ -236,8 +242,81 @@ Element Tui::renderStatusBar_() const {
         separator(),
         text(std::format("Frequency: {}Hz", machine_.getSpeed())),
         filler(),
-        text("Toggle graphical screen")
+        text("Toggle graphical screen [G]")
     });
 }
 
-Element Tui::renderScreen_() { return text("Screen"); } // TODO
+namespace {
+// bajt -> barva
+// format piksla: xxRRGGBB (2 bita na komponento, zgornja 2 bita se ignorirata)
+Color decodePixel(const std::uint8_t px) {
+    const auto scale = [](const int val) {
+        // Color::RGB za vsako komponento hoce std::uint8_t zato pomnozimo z (255/3 = 85) da zapolnimo prostor in basically ohranimo barvno jakost
+        return static_cast<std::uint8_t>(val * 85);
+    };
+    return Color::RGB(
+        scale((px >> 4) & 0b11),
+        scale((px >> 2) & 0b11),
+        scale(px & 0b11)
+    );
+}
+
+// izrise 128x128 pixlov hardcoded za zdaj
+// izrise jih v 128x64 terminal cell-ov ker je terminal cell cca dvakrat visji kot je sirok
+class ScreenNode : public ftxui::Node {
+public:
+    explicit ScreenNode(std::span<const std::uint8_t> pixels) {
+        std::ranges::copy(pixels, pixels_.begin()); // kopija ker se izrise sele po sprostitvi mutexa
+    }
+
+    void ComputeRequirement() override {
+        requirement_.min_x = SCREEN_SIZE;
+        requirement_.min_y = SCREEN_SIZE / 2;
+    }
+
+    void Render(Screen &screen) override {
+        for (int y = 0; y < SCREEN_SIZE / 2; y++) { // polovica od SCREEN_SIZE v y smeri (128 x [64])
+            for (int x = 0; x < SCREEN_SIZE; x++) {
+                const int actualXCord = box_.x_min + x;
+                const int actualYCord = box_.y_min + y;
+
+                if (actualXCord > box_.x_max || actualYCord > box_.y_max) {
+                    continue; // okno je lahko izven terminala
+                }
+
+                auto &cell = screen.CellAt(actualXCord, actualYCord);
+                // trik iz editorja da lahko v en terminal cell zapisemo polovico dveh pixlov (y/2) kot foreground tega znaka in polovico kot background
+                cell.character = "▀";
+                cell.foreground_color = decodePixel(pixels_[(2 * y) * SCREEN_SIZE + x]);
+                cell.background_color = decodePixel(pixels_[(2 * y + 1) * SCREEN_SIZE + x]);
+            }
+        }
+    }
+
+private:
+    std::array<std::uint8_t, SCREEN_SIZE * SCREEN_SIZE> pixels_{};
+};
+}
+
+Element Tui::renderScreen_() const {
+    return ftxui::Make<ScreenNode>(machine_.getBytes(SCREEN_ADDR, SCREEN_SIZE * SCREEN_SIZE));
+}
+
+Component Tui::createScreenWindow_() {
+    constexpr bool allowResizable = true;
+    return Window({
+        .inner = Renderer([this] {
+            std::scoped_lock lock(machine_.stateMutex());
+            return renderScreen_();
+        }),
+        .title = "128x128 resizable (cropable) GUI",
+        .left = &GUILeft_,
+        .top = &GUITop_,
+        .width = SCREEN_SIZE + 2, // + okvir (levo ind esno)
+        .height = SCREEN_SIZE / 2 + 2,
+        .resize_left = allowResizable,
+        .resize_right = allowResizable,
+        .resize_top = allowResizable,
+        .resize_down = allowResizable,
+    });
+}
