@@ -152,6 +152,7 @@ Element Tui::renderMemory_() const {
     };
     const auto lastRead = machine_.getLastRead();
     const auto lastWrite = machine_.getLastWrite();
+    const auto currInstr = machine_.getCurrInstruction();
 
     Elements rows;
     for (int row = 0; row < MEM_ROWS; row++) {
@@ -166,6 +167,8 @@ Element Tui::renderMemory_() const {
                 terminalCell |= color(Color::Green) | bold;
             } else if (in(lastRead, rowAddr + col)) {
                 terminalCell |= color(Color::Yellow) | bold;
+            } else if (in(currInstr, rowAddr + col)) {
+                terminalCell |= bgcolor(Color::GrayDark);
             }
 
             hex.push_back(terminalCell);
@@ -178,7 +181,7 @@ Element Tui::renderMemory_() const {
         }));
     }
     rows.push_back(text("")); // '\n'
-    rows.push_back(text("<- prejsnja stran      naslednja stran ->") | center);
+    rows.push_back(text("<- previous page         next page ->") | center);
 
     return hbox({
         vbox(rows),

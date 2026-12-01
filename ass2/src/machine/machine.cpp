@@ -109,6 +109,7 @@ static Word24 calculateCC(const Word24 a, const Word24 b) {
 
 Machine::LRACCESSED_T Machine::getLastRead() const noexcept { return lastRead_; }
 Machine::LRACCESSED_T Machine::getLastWrite() const noexcept { return lastWrite_; }
+Machine::LRACCESSED_T Machine::getCurrInstruction() const noexcept { return currInstruction_; }
 
 // pomnilnik
 uint8_t Machine::getByte(const std::uint32_t addr) {
@@ -226,6 +227,7 @@ int Machine::fetch() {
     assert(pc < MAX_ADDRESS);
     const auto byte = memory_[pc];
     setPC(pc + 1);
+    currInstruction_->second += 1; // povecamo dolzino curr instructiona
     return static_cast<int>(byte);
 }
 
@@ -234,6 +236,7 @@ void Machine::execute() {
 
     lastRead_.reset();
     lastWrite_.reset();
+    currInstruction_ = {getPC(), 0};
 
     const auto byte0 = fetch();
     const auto op = byte0 & OP_MASK;
@@ -689,6 +692,7 @@ void Machine::reset(std::istream &reader) {
 
     lastRead_.reset();
     lastWrite_.reset();
+    currInstruction_.reset();
 
     regs_ = {};
 

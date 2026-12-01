@@ -43,9 +43,10 @@ public:
 
     // pomnilnik
     using LRACCESSED_T = std::optional<std::pair<std::uint32_t, std::uint32_t>>;
-    LRACCESSED_T lastRead_{}, lastWrite_{}; // zadnje branje / pisanje
+    LRACCESSED_T lastRead_{}, lastWrite_{}, currInstruction_{}; // zadnje branje / pisanje / instruction
     LRACCESSED_T getLastRead() const noexcept;
     LRACCESSED_T getLastWrite() const noexcept;
+    LRACCESSED_T getCurrInstruction() const noexcept;
     std::uint8_t getByte(std::uint32_t addr);
     std::span<const std::uint8_t> getBytes(std::uint32_t addr, std::uint32_t amount) const;
     void setByte(std::uint32_t addr, std::uint8_t val);
